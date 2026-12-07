@@ -1,0 +1,110 @@
+# Профиль RAG для Debian 13. MCP_RAG_CONFIG указывает на рабочую копию этого файла.
+
+# Версия формата конфигурации. Текущий загрузчик принимает 1.
+config_version = 1
+# Конфигурация ядра MCP с полномочиями и адресом сервера. Относительный путь считается от rag.toml.
+mcp_config = "mcp.toml"
+# Корень корпуса. Пути к файлам в rag_index и rag_search отсчитываются от этого каталога.
+source_root = "/srv/mcp-rag/sources"
+# Каталог базы SQLite и файлов блокировок. Разместите его вне корпуса.
+state_dir = "/srv/mcp-rag/state"
+# Файл диагностики модуля в формате JSON Lines. Родительский каталог должен существовать.
+diagnostics_path = "/srv/mcp-rag/log/rag.jsonl"
+
+[qdrant]
+# HTTP-адрес REST API Qdrant для записи и поиска векторов. Укажите числовой loopback-адрес и порт.
+url = "http://127.0.0.1:6333"
+# Файл с API-ключом Qdrant. Владелец — пользователь службы, рекомендуемые права — 0600.
+api_key_file = "/srv/mcp-rag/state/qdrant.key"
+
+[inference]
+# Локальный HTTP-адрес модели, которая строит векторы документов и поисковых запросов.
+embed_url = "http://127.0.0.1:8091"
+# Локальный HTTP-адрес модели, которая оценивает найденные фрагменты по соответствию запросу.
+rerank_url = "http://127.0.0.1:8092"
+# Локальный HTTP-адрес модели описания материалов и распознавания содержимого изображений.
+describe_url = "http://127.0.0.1:8093"
+# Локальный HTTP-адрес генератора, который при приёмке формирует ответ по найденным материалам.
+generator_url = "http://127.0.0.1:8094"
+# Ведомость артефактов и контрольных сумм. Задаёт профиль эмбеддингов и эталоны для preflight.
+artifact_lock = "/opt/rag-offline-kit/artifacts.lock.json"
+# Каталог записей о запущенных моделях и результатах preflight. Требуются владелец службы и права 0700.
+runtime_dir = "/srv/mcp-rag/state/model-runtime"
+
+[launch]
+# Корень офлайн-комплекта. Отсюда загрузчик берёт бинарники llama.cpp, библиотеки и веса по путям из artifact_lock.
+bundle = "/opt/rag-offline-kit"
+# Профиль запуска llama.cpp. Используйте "cpu" для процессора или "cuda132" для сборки под CUDA 13.2.
+profile = "cpu"
+# Число потоков CPU для каждого из четырёх процессов llama.cpp.
+threads = 4
+# Размер контекста в токенах для реранкера, описателя и генератора. Для эмбеддера он задан в artifact_lock.
+context_size = 4096
+# Для cuda132 укажите UUID видеокарты из вывода nvidia-smi -L. Замените пример своим значением.
+# gpu = "GPU-00000000-0000-0000-0000-000000000000"
+# Для cuda132 укажите положительное число слоёв каждой модели, переносимых на GPU. Подберите по доступной видеопамяти.
+# gpu_layers = 16
+
+[extract]
+# Каталог локальных моделей Docling для разбора страниц PDF и извлечения таблиц.
+docling_model_dir = "/opt/rag-offline-kit/models/docling"
+# Каталог весов PP-DocLayoutV2 для обнаружения областей на странице.
+layout_model_dir = "/opt/rag-offline-kit/models/PP-DocLayoutV2"
+# Каталог весов PP-FormulaNet_plus-S для преобразования изображений формул в математическую запись.
+formula_model_dir = "/opt/rag-offline-kit/models/PP-FormulaNet_plus-S"
+# Каталог файлов .traineddata для всех языков из ocr_languages.
+tessdata_dir = "/opt/rag-offline-kit/models/tessdata"
+# Исполняемый файл Tesseract для распознавания текста на сканированных страницах.
+tesseract = "/usr/bin/tesseract"
+# Языки OCR в обозначениях Tesseract. Например, eng — английский, rus — русский.
+ocr_languages = ["eng", "rus"]
+# Число потоков CPU для моделей извлечения Docling и Paddle.
+cpu_threads = 2
+
+[extract.header_map]
+# Правила для заголовков .h. Первое совпадение шаблона пути относительно source_root выбирает "c" или "cpp".
+# По умолчанию используется C++. Раскомментируйте пример, чтобы разбирать заголовки внутри legacy как C.
+# "legacy/**/*.h" = "c"
+
+[extract.office]
+# Исполняемый файл Bubblewrap, который создаёт песочницу для конвертации документов Word.
+bubblewrap = "/usr/bin/bwrap"
+# Системный интерпретатор Python с модулем UNO для управления LibreOffice внутри песочницы.
+python = "/usr/bin/python3"
+# Исполняемый файл запуска LibreOffice Writer для конвертации снимка документа.
+writer = "/usr/lib/libreoffice/program/oosplash"
+
+[limits]
+# Максимальный размер одного входного файла в байтах. Здесь 64 МиБ.
+max_source_bytes = 67108864
+# Максимальное число страниц в одном индексируемом PDF.
+max_pdf_pages = 100
+# Максимальный объём распакованных компонентов Word в байтах. Тем же лимитом ограничена сумма связанных файлов снимка. Здесь 256 МиБ.
+max_unpacked_bytes = 268435456
+# Максимальное число векторных кандидатов для реранкера. Должно быть больше 20 — предела выдачи rag_search.
+pool_limit = 32
+# Минимальная оценка реранкера от 0 до 1. Действует, когда в rag_search опущен min_score.
+default_min_score = 0.0
+# Время на одну индексацию или административную операцию в секундах. Для rag_index оставьте запас в таймауте ядра MCP.
+index_timeout_seconds = 900
+# Время на один rag_search в секундах, включая векторный поиск и реранкинг.
+search_timeout_seconds = 45
+# Время на один rag_get в секундах. При чтении по частям каждый вызов получает свой лимит.
+get_timeout_seconds = 3
+# Общее время ожидания готовности всех четырёх модельных процессов при запуске, в секундах.
+startup_timeout_seconds = 240
+# Общее время на контрольные запросы к моделям во время preflight, в секундах.
+preflight_timeout_seconds = 180
+# Время на пробную конвертацию документа в Writer во время preflight, в секундах.
+office_probe_timeout_seconds = 15
+# Таймаут HTTP-клиента при обмене с MCP-сервером во время приёмки, в секундах.
+acceptance_call_timeout_seconds = 960
+
+[acceptance]
+# Каталог контрольных документов и эталонных результатов для mcp-rag-check acceptance.
+fixtures = "/opt/rag-offline-kit/fixtures"
+# Путь для записи итогового JSON-отчёта о приёмке.
+report = "/srv/mcp-rag/log/acceptance.json"
+# Полный URL MCP для приёмки. При фиксированном порте он берётся из mcp_config.
+# При server.port = 0 укажите фактический mcp_url из вывода запущенного сервера.
+# mcp_url = "http://127.0.0.1:8766/mcp"

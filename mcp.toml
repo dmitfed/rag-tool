@@ -1,0 +1,26 @@
+# Профиль отдельного экземпляра. На существующем сервере добавьте манифест
+# и нужные права к действующей конфигурации и проверьте дедлайн индексации.
+config_version = 1
+disabled_tools = []
+grants = ["rag.index", "rag.read"]
+
+[[modules]]
+manifest = "rag-module.json"
+
+[server]
+host = "127.0.0.1"
+port = 8766
+path = "/mcp"
+backlog = 2048
+keep_alive_seconds = 5
+shutdown_timeout_seconds = 2
+max_request_body_bytes = 4194304
+log_tool_calls = true
+
+[execution]
+timeout_seconds = 960
+max_concurrent_calls = 2
+rate_per_second = 10
+burst = 4
+max_message_bytes = 1048576
+terminate_grace_seconds = 0.5
